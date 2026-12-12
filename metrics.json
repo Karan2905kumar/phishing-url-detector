@@ -1,0 +1,39 @@
+{
+  "accuracy": 1.0,
+  "train_rows": 5629,
+  "test_rows": 1408,
+  "top_features": [
+    [
+      "num_digits",
+      0.2034
+    ],
+    [
+      "digit_ratio",
+      0.1745
+    ],
+    [
+      "risky_tld",
+      0.1034
+    ],
+    [
+      "hyphen_in_domain",
+      0.0633
+    ],
+    [
+      "url_length",
+      0.0593
+    ],
+    [
+      "keyword_count",
+      0.0532
+    ],
+    [
+      "num_subdomains",
+      0.0487
+    ],
+    [
+      "has_https",
+      0.0442
+    ]
+  ]
+}

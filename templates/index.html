@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>URL Check: phishing link scanner</title>
+<style>
+  :root{
+    --ink:#10222e; --muted:#5a6b77; --paper:#eef2f4; --card:#ffffff; --line:#cdd6dc;
+    --safe:#1b7a57; --warn:#a2650a; --bad:#b3261e;
+    --safe-bg:#e3f3ec; --warn-bg:#faf0dc; --bad-bg:#fbe7e5;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{ --ink:#e6eef2; --muted:#9db0bc; --paper:#0f1a21; --card:#16252e; --line:#2c404c;
+      --safe:#5fd1a0; --warn:#f0b45a; --bad:#ff8a80; --safe-bg:#143327; --warn-bg:#33270f; --bad-bg:#3a1a18; }
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.55 "Segoe UI",system-ui,-apple-system,sans-serif}
+  main{max-width:720px;margin:0 auto;padding:48px 20px 64px}
+  h1{font-size:2rem;line-height:1.15;margin:0 0 8px;letter-spacing:-.01em}
+  .lede{color:var(--muted);margin:0 0 28px;max-width:60ch}
+  form{display:flex;gap:10px;flex-wrap:wrap}
+  input{flex:1 1 300px;font:inherit;padding:14px 16px;border:1.5px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink)}
+  input:focus,button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+  button{font:inherit;font-weight:600;padding:14px 22px;border:0;border-radius:6px;background:var(--ink);color:var(--paper);cursor:pointer}
+  button:disabled{opacity:.6;cursor:wait}
+  #result{margin-top:28px}
+  .panel{background:var(--card);border:1.5px solid var(--line);border-radius:6px;overflow:hidden}
+  .head{padding:20px 22px;display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  .head.safe{background:var(--safe-bg);color:var(--safe)} .head.suspicious{background:var(--warn-bg);color:var(--warn)} .head.phishing{background:var(--bad-bg);color:var(--bad)}
+  .head strong{font-size:1.4rem}
+  .meter{height:8px;background:var(--line)} .meter i{display:block;height:100%;background:currentColor;transition:width .5s}
+  .body{padding:18px 22px 22px}
+  .url{font-family:ui-monospace,Consolas,monospace;font-size:.88rem;word-break:break-all;color:var(--muted);margin:0 0 14px}
+  ul{list-style:none;margin:0;padding:0} li{padding:9px 0 9px 26px;position:relative;border-top:1px solid var(--line)}
+  li:first-child{border-top:0}
+  li::before{position:absolute;left:0;top:9px;font-weight:700}
+  li.risk::before{content:"!";color:var(--bad)} li.ok::before{content:"\2713";color:var(--safe)}
+  .err{color:var(--bad);font-weight:600}
+  .note{margin-top:28px;color:var(--muted);font-size:.9rem;max-width:62ch}
+  .tries{margin-top:14px;font-size:.9rem;color:var(--muted)}
+  .tries button{all:unset;cursor:pointer;color:var(--ink);text-decoration:underline;margin-right:14px;font-size:.9rem}
+  .tries button:focus-visible{outline:3px solid var(--ink)}
+</style>
+</head>
+<body>
+<main>
+  <h1>Check a link before you click it</h1>
+  <p class="lede">Paste a web address. The scanner reads the URL text only and never opens the site, so it is safe to test suspicious links.</p>
+
+  <form id="f">
+    <input id="u" type="text" placeholder="e.g. http://paypal.secure-login.tk/verify" aria-label="URL to check" autocomplete="off" required>
+    <button id="b">Scan URL</button>
+  </form>
+  <div class="tries">Try:
+    <button type="button" data-u="https://github.com/login">github.com/login</button>
+    <button type="button" data-u="http://paypal.verify-account.tk/signin?id=8f2k">fake PayPal link</button>
+    <button type="button" data-u="http://192.168.4.20/sbi/login.php">IP address link</button>
+  </div>
+
+  <div id="result" aria-live="polite"></div>
+
+  <p class="note">A URL scan is a first filter, not a guarantee. A clean result does not prove a site is safe, and a flag does not prove it is malicious.
+  {% if accuracy %}Model accuracy on its test set: {{ (accuracy*100)|round(1) }}%.{% endif %}</p>
+</main>
+<script>
+const f=document.getElementById('f'),u=document.getElementById('u'),b=document.getElementById('b'),out=document.getElementById('result');
+const esc=s=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function scan(){
+  b.disabled=true;b.textContent='Scanning...';
+  try{
+    const r=await fetch('/api/scan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:u.value})});
+    const d=await r.json();
+    if(!r.ok){out.innerHTML='<p class="err">'+esc(d.error||'Something went wrong.')+'</p>';return;}
+    out.innerHTML=`<div class="panel"><div class="head ${d.verdict}"><strong>${esc(d.label)}</strong><span>Risk score ${d.score}/100</span></div>
+      <div class="meter ${d.verdict}" style="color:inherit"><i style="width:${d.score}%;color:var(--${d.verdict==='safe'?'safe':d.verdict==='suspicious'?'warn':'bad'})"></i></div>
+      <div class="body"><p class="url">${esc(d.url)}</p><ul>${d.reasons.map(x=>`<li class="${x.kind}">${esc(x.text)}</li>`).join('')}</ul></div></div>`;
+  }catch(e){out.innerHTML='<p class="err">Could not reach the server.</p>';}
+  finally{b.disabled=false;b.textContent='Scan URL';}
+}
+f.addEventListener('submit',e=>{e.preventDefault();scan();});
+document.querySelectorAll('.tries button').forEach(x=>x.addEventListener('click',()=>{u.value=x.dataset.u;scan();}));
+</script>
+</body>
+</html>
